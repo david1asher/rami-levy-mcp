@@ -1,28 +1,49 @@
 {
-  "name": "rami-mcp",
-  "version": "1.0.0",
-  "description": "MCP server for Rami Levy grocery shop",
+  "name": "@skills-il/rami-levy-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Rami Levy online grocery shop (fork of shilomagen/rami-levy-mcp, published to npm by Agent Skills Israel)",
   "main": "dist/server.js",
   "type": "module",
+  "bin": {
+    "rami-levy-mcp": "dist/server.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && chmod +x dist/server.js",
     "start": "node dist/server.js",
-    "dev": "tsc -w"
+    "dev": "tsc -w",
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "mcp",
     "rami-levy",
-    "grocery"
+    "grocery",
+    "israel",
+    "agent-skills"
   ],
-  "author": "",
+  "author": "shilomagen (original), Agent Skills Israel (fork)",
+  "contributors": [
+    "shilomagen <https://github.com/shilomagen> (original author)",
+    "Agent Skills Israel <alex@agentskills.co.il> (https://agentskills.co.il)"
+  ],
   "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skills-il/rami-levy-mcp.git"
+  },
+  "homepage": "https://agentskills.co.il/he/mcp/rami-levy",
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^0.1.0",
-    "zod": "^3.22.4",
-    "zod-to-json-schema": "^3.22.3"
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^3.23.8",
+    "zod-to-json-schema": "^3.23.0"
   },
   "devDependencies": {
-    "@types/node": "^20.11.17",
-    "typescript": "^5.3.3"
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
   }
 }

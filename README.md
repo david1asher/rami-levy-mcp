@@ -1,5 +1,7 @@
 # Rami Levy MCP Server
 
+> **This is a fork** of [shilomagen/rami-levy-mcp](https://github.com/shilomagen/rami-levy-mcp), published to npm as [`@skills-il/rami-levy-mcp`](https://www.npmjs.com/package/@skills-il/rami-levy-mcp) by [Agent Skills Israel](https://agentskills.co.il) so it can be installed with `npx -y @skills-il/rami-levy-mcp`. The upstream repo never published to npm, so users hit a 404 when following the documented install. We opened [shilomagen/rami-levy-mcp#5](https://github.com/shilomagen/rami-levy-mcp/issues/5) about this and got no response after ~4 weeks. All credit for the original implementation goes to [@shilomagen](https://github.com/shilomagen); we're happy to hand maintenance back upstream or contribute a PR if the original author wants to take over.
+
 MCP Server for the Rami Levy Online Grocery Store API. This is a proof of concept implementation that demonstrates how to integrate Rami Levy's e-commerce platform with MCP-enabled LLMs.
 
 ## Tools
