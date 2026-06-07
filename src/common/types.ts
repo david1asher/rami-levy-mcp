@@ -6,21 +6,27 @@ export const CartItemSchema = z.object({
   quantity: z.number().min(1).describe("Quantity of the product"),
 });
 
-export const CartResponseItemSchema = z.object({
-  countUsesSale: z.record(z.string(), z.number()).optional(),
-  FormatedSavePrice: z.number(),
-  FormatedTotalPrice: z.number(),
-  FormatedSavePriceClub: z.number(),
-  FormatedTotalPriceClub: z.number(),
-  finalPriceClub: z.number(),
-  id: z.number(),
-  name: z.string(),
-  price: z.number(),
-  quantity: z.number(),
-  has_coupon: z.boolean(),
-  is_delivery: z.boolean(),
-  isClub: z.boolean(),
-});
+// The cart endpoint returns a wide, shifting set of per-item fields and not
+// every item carries every one (e.g. isClub / Formated* are missing on some
+// rows). Only the basics are guaranteed; keep the rest optional and pass
+// unknown keys through so a schema drift never breaks an add-to-cart.
+export const CartResponseItemSchema = z
+  .object({
+    id: z.number(),
+    name: z.string().optional(),
+    price: z.number().optional(),
+    quantity: z.number(),
+    countUsesSale: z.record(z.string(), z.number()).optional(),
+    FormatedSavePrice: z.number().optional(),
+    FormatedTotalPrice: z.number().optional(),
+    FormatedSavePriceClub: z.number().optional(),
+    FormatedTotalPriceClub: z.number().optional(),
+    finalPriceClub: z.number().optional(),
+    has_coupon: z.boolean().optional(),
+    is_delivery: z.boolean().optional(),
+    isClub: z.boolean().optional(),
+  })
+  .passthrough();
 
 export const CartResponseSchema = z.object({
   items: z.array(CartResponseItemSchema),

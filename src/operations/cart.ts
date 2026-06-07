@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { ramiLevyRequest } from "../common/utils.js";
+import { inPage } from "../common/browser.js";
 import { CartItemSchema, CartResponseSchema } from "../common/types.js";
-
-const CART_API_URL = "https://www.rami-levy.co.il/api/v2/cart";
 
 // Schema definitions for cart operations
 export const AddToCartSchema = z.object({
@@ -23,52 +21,78 @@ export const UpdateQuantitySchema = z.object({
   newQuantity: z.number().min(1).describe("New quantity for the product"),
 });
 
-// Function implementations
+/**
+ * Every cart mutation is a POST of the *entire* desired cart to /api/v2/cart.
+ * Runs inside the logged-in browser page so the session cookie is applied
+ * automatically — cart operations require an authenticated session.
+ */
+async function postCart(
+  store: string,
+  items: { id: number; quantity: number }[],
+): Promise<unknown> {
+  return inPage(
+    async (args: { store: string; items: { id: number; quantity: number }[] }) => {
+      const payload = {
+        store: args.store,
+        isClub: 0,
+        supplyAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        items: Object.fromEntries(
+          args.items.map((i) => [i.id.toString(), i.quantity.toString()]),
+        ),
+        meta: null,
+      };
+      const res = await fetch("/api/v2/cart", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json;charset=UTF-8",
+          accept: "application/json, text/plain, */*",
+        },
+        body: JSON.stringify(payload),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error(
+          `Cart request failed with status ${res.status}. Are you logged in? Use the 'login' tool.`,
+        );
+      }
+      return res.json();
+    },
+    { store, items },
+  );
+}
+
+async function getCart(store: string): Promise<unknown> {
+  return inPage(async (s: string) => {
+    const res = await fetch(`/api/v2/cart?store=${encodeURIComponent(s)}`, {
+      method: "GET",
+      headers: { accept: "application/json, text/plain, */*" },
+      credentials: "include",
+    });
+    if (!res.ok)
+      throw new Error(
+        `Cart request failed with status ${res.status}. Are you logged in? Use the 'login' tool.`,
+      );
+    return res.json();
+  }, store);
+}
+
 export async function addToCart(params: z.infer<typeof AddToCartSchema>) {
-  const payload = {
-    store: params.store,
-    isClub: 0,
-    supplyAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), // Tomorrow
-    items: Object.fromEntries(
-      params.items.map((item) => [item.id.toString(), item.quantity.toString()])
-    ),
-    meta: null,
-  };
-
-  const response = await ramiLevyRequest(CART_API_URL, {
-    method: "POST",
-    body: payload,
-  });
-
+  const response = await postCart(params.store, params.items);
   return CartResponseSchema.parse(response);
 }
 
 export async function removeFromCart(
-  params: z.infer<typeof RemoveFromCartSchema>
+  params: z.infer<typeof RemoveFromCartSchema>,
 ) {
-  const payload = {
-    store: params.store,
-    isClub: 0,
-    supplyAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-    items: Object.fromEntries(
-      params.items.map((item) => [item.id.toString(), item.quantity.toString()])
-    ),
-    meta: null,
-  };
-
-  const response = await ramiLevyRequest(CART_API_URL, {
-    method: "POST",
-    body: payload,
-  });
-
+  const response = await postCart(params.store, params.items);
   return CartResponseSchema.parse(response);
 }
 
 export async function updateQuantity(
-  params: z.infer<typeof UpdateQuantitySchema>
+  params: z.infer<typeof UpdateQuantitySchema>,
 ) {
   // First, get current cart
-  const currentCart = await ramiLevyRequest(CART_API_URL);
+  const currentCart = await getCart(params.store);
   const parsedCart = CartResponseSchema.parse(currentCart);
 
   // Update the quantity for the specified item

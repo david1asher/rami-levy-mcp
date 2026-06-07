@@ -33,4 +33,13 @@ coverage/
 
 # Misc
 .tmp/
-.temp/ 
+.temp/
+
+# Persistent browser session (contains auth cookies — never commit)
+puppeteer-user-data/
+
+# Local scratch / ad-hoc e2e drivers
+debug-login.mjs
+diag-send.mjs
+e2e-login.mjs
+bun.lock 

@@ -2,11 +2,34 @@
 
 > **This is a fork** of [shilomagen/rami-levy-mcp](https://github.com/shilomagen/rami-levy-mcp), published to npm as [`@skills-il/rami-levy-mcp`](https://www.npmjs.com/package/@skills-il/rami-levy-mcp) by [Agent Skills Israel](https://agentskills.co.il) so it can be installed with `npx -y @skills-il/rami-levy-mcp`. The upstream repo never published to npm, so users hit a 404 when following the documented install. We opened [shilomagen/rami-levy-mcp#5](https://github.com/shilomagen/rami-levy-mcp/issues/5) about this and got no response after ~4 weeks. All credit for the original implementation goes to [@shilomagen](https://github.com/shilomagen); we're happy to hand maintenance back upstream or contribute a PR if the original author wants to take over.
 
-MCP Server for the Rami Levy Online Grocery Store API. This is a proof of concept implementation that demonstrates how to integrate Rami Levy's e-commerce platform with MCP-enabled LLMs.
+MCP Server for the Rami Levy Online Grocery Store, with **agent-driven passwordless login** and a **persistent browser session**.
+
+Rami Levy's login is passwordless (email → SMS/voice one-time code) and gated by an invisible reCAPTCHA that a plain HTTP client can't satisfy. So instead of asking you to hand-extract bearer/cookie tokens from devtools (and re-extract them every time they expire), this server drives a real Chromium via Puppeteer. The agent runs the OTP flow for you, and a persistent `userDataDir` keeps the session alive — once you log in, it **revives automatically on every subsequent start** with no re-login. All catalog/cart calls run as same-origin `fetch` inside the logged-in page, so there are no tokens to manage.
 
 ## Tools
 
-1. `search_items`
+### Authentication
+
+1. `login`
+   - Start passwordless login. Sends a one-time code via SMS (default) or voice call to the account's phone. No-op if already logged in.
+   - Inputs:
+     - `email` (string, optional): Account email. Defaults to the `RAMI_LEVY_EMAIL` env var.
+     - `method` (`"sms"` | `"voice"`, optional): OTP delivery channel (default: `"sms"`).
+   - Returns: `{ ok, state: "otp_sent" | "already_logged_in" | "error", message, phoneHint? }`
+
+2. `submit_otp`
+   - Complete login with the code the user received. Call after `login` reports `otp_sent`.
+   - Inputs:
+     - `code` (string): The 4–8 digit one-time code.
+   - Returns: `{ ok, message, user? }`
+
+3. `login_status`
+   - Check whether a logged-in session is active (revived from the persisted profile).
+   - Returns: `{ loggedIn, user? }`
+
+### Catalog & cart
+
+4. `search_items`
    - Search for products in Rami Levy's catalog
    - Inputs:
      - `q` (string): Search query
@@ -14,7 +37,7 @@ MCP Server for the Rami Levy Online Grocery Store API. This is a proof of concep
      - `aggs` (number, optional): Aggregation flag (default: 1)
    - Returns: Array of products with name, price, image URL, and ID
 
-2. `add_to_cart`
+5. `add_to_cart`
    - Add one or more items to the shopping cart
    - Inputs:
      - `store` (string): Store identifier (e.g., "331")
@@ -23,14 +46,14 @@ MCP Server for the Rami Levy Online Grocery Store API. This is a proof of concep
        - `quantity` (number): Quantity to add (minimum: 1)
    - Returns: Updated cart contents with prices and discounts
 
-3. `remove_from_cart`
+6. `remove_from_cart`
    - Remove items from the cart by providing an updated list of items to keep
    - Inputs:
      - `store` (string): Store identifier
      - `items` (array): Updated list of items to keep in cart
    - Returns: Updated cart contents
 
-4. `update_quantity`
+7. `update_quantity`
    - Update the quantity of an item in the cart
    - Inputs:
      - `store` (string): Store identifier
@@ -47,24 +70,25 @@ MCP Server for the Rami Levy Online Grocery Store API. This is a proof of concep
 ## Setup
 
 ### Authentication
-This MCP server requires authentication tokens from an active Rami Levy session. To obtain these:
 
-1. Log in to [Rami Levy's website](https://www.rami-levy.co.il)
-2. Open your browser's developer tools (F12)
-3. Go to the Network tab
-4. Make any request (e.g., search for a product)
-5. From the request headers, extract:
-   - `RAMI_LEVY_API_KEY`: The token after "Bearer" in the Authorization header
-   - `ECOM_TOKEN`: The full ecomtoken header value
-   - `COOKIE`: The complete cookie header value
+There are no tokens to extract. The first time you use the server, ask the agent to log in:
+
+1. Agent calls `login` (optionally with your `email`; otherwise it uses `RAMI_LEVY_EMAIL`).
+2. You receive a one-time code by SMS.
+3. You give the code to the agent, which calls `submit_otp`.
+4. The session is saved to the persistent browser profile (`userDataDir`) and **revives automatically** on every later start — call `login_status` to confirm.
+
+The login step opens a real browser window (`headful`) so the invisible reCAPTCHA can pass. For day-to-day use once the session is saved, you can run headless (`RAMI_LEVY_HEADLESS=true`); switch back to headful only when you need to re-login.
 
 ### Environment Variables
-Create a `.env` file with the following variables:
-```env
-RAMI_LEVY_API_KEY=your_api_key_here
-ECOM_TOKEN=your_ecom_token_here
-COOKIE=your_cookie_string_here
-```
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `RAMI_LEVY_EMAIL` | recommended | Default account email for `login`. |
+| `RAMI_LEVY_USER_DATA_DIR` | optional | Absolute path for the persistent browser profile (cookies + session). Defaults to `./puppeteer-user-data` next to the package. Point all clients at the **same** path so they share one login. |
+| `RAMI_LEVY_HEADLESS` | optional | `"true"` to run headless. Default is headful (needed for reCAPTCHA during login). |
+
+> ⚠️ The `userDataDir` holds your live session cookies — treat it like a credential and never commit it.
 
 ### Usage with Claude Desktop
 
@@ -75,14 +99,10 @@ Add the following to your `claude_desktop_config.json`:
   "mcpServers": {
     "rami-levy": {
       "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-rami-levy"
-      ],
+      "args": ["-y", "@skills-il/rami-levy-mcp"],
       "env": {
-        "RAMI_LEVY_API_KEY": "<YOUR_API_KEY>",
-        "ECOM_TOKEN": "<YOUR_ECOM_TOKEN>",
-        "COOKIE": "<YOUR_COOKIE>"
+        "RAMI_LEVY_EMAIL": "you@example.com",
+        "RAMI_LEVY_USER_DATA_DIR": "/absolute/path/to/rami-levy-session"
       }
     }
   }
@@ -108,19 +128,18 @@ npm start
 
 ## Security Considerations
 
-⚠️ **Important**: This is a proof of concept implementation. Please note:
+⚠️ **Important**: Please note:
 
-1. The authentication tokens provide full access to your Rami Levy account
-2. Tokens should be kept secure and never committed to version control
-3. Tokens expire periodically and will need to be refreshed
-4. This implementation is not intended for production use without proper security review
+1. The persistent browser profile (`userDataDir`) holds your live session cookies — it grants full access to your Rami Levy account. Keep it secure and never commit it (it is `.gitignore`d by default).
+2. The one-time code is entered by the user per login; the server never stores your password (there isn't one — login is passwordless).
+3. This implementation is not intended for production use without proper security review.
 
 ## Limitations
 
-1. Session tokens expire and need to be manually refreshed
-2. Some features of the Rami Levy API are not implemented (e.g., user profile, order history)
-3. Error handling for expired sessions could be improved
-4. No rate limiting implementation
+1. The session eventually expires server-side; when it does, just run `login` / `submit_otp` again to refresh it.
+2. Login requires a real browser (headful) so the invisible reCAPTCHA can pass; a fully headless cold login may be challenged.
+3. Some features of the Rami Levy API are not implemented (e.g., user profile, order history).
+4. No rate limiting implementation.
 
 ## Contributing
 
